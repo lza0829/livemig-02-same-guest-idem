@@ -1,9 +1,23 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 from pathlib import Path
 
-from app.db import connect, data_dir
+
+def data_dir() -> Path:
+    return Path(os.environ.get("数据目录", "data-smoke"))
+
+
+def connect() -> sqlite3.Connection:
+    data_dir().mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(data_dir() / "livemig.db")
+    con.row_factory = sqlite3.Row
+    return con
+
+
+def rows(con: sqlite3.Connection, sql: str, args=()) -> list[dict]:
+    return [dict(r) for r in con.execute(sql, args).fetchall()]
 
 
 DDL = """
@@ -30,7 +44,29 @@ CREATE TABLE IF NOT EXISTS 页差帘(
   帘号 TEXT PRIMARY KEY, 程号 TEXT, 源页账 INTEGER, 对端页账 INTEGER, 差数 INTEGER
 );
 CREATE TABLE IF NOT EXISTS 空桩名录(名 TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS 幂迁证(
+  证号 TEXT PRIMARY KEY,
+  机号 TEXT NOT NULL,
+  请求键 TEXT NOT NULL,
+  键 TEXT NOT NULL,
+  程号 TEXT,
+  幂迁世代 INTEGER NOT NULL DEFAULT 1,
+  态 TEXT NOT NULL DEFAULT '有效',
+  备注 TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS 幂迁证_活键唯一
+  ON 幂迁证(键) WHERE 态='有效';
+CREATE INDEX IF NOT EXISTS 幂迁证_机号世代
+  ON 幂迁证(机号, 幂迁世代);
 """
+
+# 旧库补列：新契约需要的未废标记与页差帘红估/机号/字节估列。
+补列 = [
+    ("客机档", "未废", "ALTER TABLE 客机档 ADD COLUMN 未废 INTEGER NOT NULL DEFAULT 1"),
+    ("页差帘", "红估", "ALTER TABLE 页差帘 ADD COLUMN 红估 INTEGER NOT NULL DEFAULT 0"),
+    ("页差帘", "机号", "ALTER TABLE 页差帘 ADD COLUMN 机号 TEXT DEFAULT ''"),
+    ("页差帘", "估字节", "ALTER TABLE 页差帘 ADD COLUMN 估字节 INTEGER DEFAULT 0"),
+]
 
 
 def 预置目录() -> Path:
@@ -41,6 +77,10 @@ def 初始化库() -> None:
     data_dir().mkdir(parents=True, exist_ok=True)
     con = connect()
     con.executescript(DDL)
+    for 表, 列, ddl in 补列:
+        现有 = {r[1] for r in con.execute(f"PRAGMA table_info({表})").fetchall()}
+        if 列 not in 现有:
+            con.execute(ddl)
     for name in [
         "预拷半截回滚", "同机幂等开迁", "双程争机互斥", "对端离线拒切", "跨宿架构禁迁",
         "迁程世代钉", "脏页顶格拒追", "追赶超时作废", "页账哈希核", "只读迁程禁改",

@@ -5,6 +5,9 @@ from pathlib import Path
 
 from app.db import connect, rows
 from app.seed import 预置目录, 初始化库
+from app.modules.同机幂等开迁 import same_guest_gate as gate
+from app.modules.同机幂等开迁 import idem_key_table as key_tab
+from app.modules.同机幂等开迁 import live_job_col as job_col
 
 
 def _next(con, prefix: str, table: str, col: str) -> str:
@@ -22,7 +25,13 @@ def 总览() -> dict:
         "切轨": rows(con, "SELECT * FROM 切轨窗 ORDER BY 窗号"),
         "认领": rows(con, "SELECT * FROM 认领席 ORDER BY 席号"),
         "页差": rows(con, "SELECT * FROM 页差帘 ORDER BY 帘号"),
+        "幂迁证": rows(
+            con,
+            "SELECT 证号,机号,请求键,键,程号,幂迁世代,态,备注 "
+            "FROM 幂迁证 ORDER BY 机号,幂迁世代,证号",
+        ),
         "空桩": [r["名"] for r in rows(con, "SELECT 名 FROM 空桩名录 ORDER BY 名")],
+        "双活巡检": job_col.双活巡检(con),
         "迁成核": 迁成核(con),
     }
     con.close()
@@ -42,6 +51,7 @@ def 迁成核(con=None) -> dict:
             con.close()
         return out
     程号 = 程[0]["程号"]
+    机号 = 程[0].get("机号")
     预拷已入 = bool(rows(con, "SELECT 1 FROM 预拷流水 WHERE 程号=?", (程号,)))
     环 = rows(con, "SELECT * FROM 脏页环 WHERE 程号=? ORDER BY 迭代 DESC LIMIT 1", (程号,))
     追赶收敛 = bool(环 and 环[0]["收敛"] == "是")
@@ -53,10 +63,13 @@ def 迁成核(con=None) -> dict:
     out = {
         "通过": 通过,
         "程号": 程号,
+        "机号": 机号,
         "预拷已入": 预拷已入,
         "追赶收敛": 追赶收敛,
         "切轨已合": 切轨已合,
         "对端已起": 对端已起,
+        # 活程数列与客机档未废标记同一时刻读到（单条快照 SQL）
+        "机态同刻": job_col.同刻机态(con, 机号) if 机号 else None,
         "原因": "" if 通过 else "迁程未齐：需预拷→收敛→切轨合→对端起",
     }
     if own:
@@ -66,7 +79,7 @@ def 迁成核(con=None) -> dict:
 
 def 迁面卸净() -> dict:
     con = connect()
-    for t in ("页差帘", "认领席", "切轨窗", "脏页环", "预拷流水", "迁程条", "客机档"):
+    for t in ("页差帘", "认领席", "切轨窗", "脏页环", "预拷流水", "幂迁证", "迁程条", "客机档"):
         con.execute(f"DELETE FROM {t}")
     gen = int(con.execute("SELECT 值 FROM 元 WHERE 键='迁面世代'").fetchone()["值"]) + 1
     con.execute("UPDATE 元 SET 值=? WHERE 键='迁面世代'", (str(gen),))
@@ -84,7 +97,7 @@ def 纳入客机() -> dict:
     data = json.loads(path.read_text(encoding="utf-8"))
     for g in data:
         con.execute(
-            "INSERT INTO 客机档(机号,名文,内存页估,态) VALUES (?,?,?,?)",
+            "INSERT INTO 客机档(机号,名文,内存页估,态,未废) VALUES (?,?,?,?,1)",
             (g["机号"], g["名文"], int(g["内存页估"]), "闲"),
         )
     con.commit()
@@ -92,34 +105,48 @@ def 纳入客机() -> dict:
     return {"ok": True, "纳入": len(data)}
 
 
-def 开迁程(机号: str = "机甲", 源宿: str = "宿甲", 对端宿: str = "宿乙") -> dict:
+def 开迁程(
+    机号: str = "机甲",
+    源宿: str = "宿甲",
+    对端宿: str = "宿乙",
+    请求键: str | None = None,
+) -> dict:
+    """开迁入口已接到 same_guest_gate：同机未废前第二次整拒（幂迁·同机双活）。"""
+    return gate.同机开迁(机号, 请求键=请求键, 源宿=源宿, 对端宿=对端宿)
+
+
+def 废迁程(程号: str | None = None, 机号: str | None = None) -> dict:
+    """废程：活程置废 + 旧幂迁证同窗作废，之后同机再开转绿。"""
+    return gate.废迁程(程号=程号, 机号=机号)
+
+
+def 撕幂迁证(机号: str | None = None, 证号: str | None = None) -> dict:
+    """撕幂迁证（留撕残）；撕后活程列仍拦第二次开迁。"""
+    return gate.撕幂迁证(机号=机号, 证号=证号)
+
+
+def 清半截证() -> dict:
+    """崩溃恢复：清掉半截幂迁证残行。"""
+    return gate.恢复清场()
+
+
+def 幂迁证导出(机号: str | None = None) -> dict:
     con = connect()
-    g = rows(con, "SELECT * FROM 客机档 WHERE 机号=?", (机号,))
-    if not g:
+    try:
+        证栏 = key_tab.导出证栏(con, 机号)
+    finally:
         con.close()
-        return {"ok": False, "err": "无此客机"}
-    if g[0]["态"] == "迁中":
+    return {"ok": True, "导出列": ["机号", "程号", "幂迁世代", "证号"], "证栏": 证栏}
+
+
+def 双活巡检(画红帘: bool = True) -> dict:
+    if 画红帘:
+        return job_col.巡检并画红估()
+    con = connect()
+    try:
+        return {"巡检": job_col.双活巡检(con), "红帘": []}
+    finally:
         con.close()
-        return {"ok": False, "err": "客机已在迁中"}
-    活 = rows(con, "SELECT * FROM 迁程条 WHERE 机号=? AND 态 NOT IN ('成','废')", (机号,))
-    if 活:
-        con.close()
-        return {"ok": False, "err": "同机已有未完迁程"}
-    程号 = _next(con, "程", "迁程条", "程号")
-    页 = int(g[0]["内存页估"])
-    con.execute(
-        "INSERT INTO 迁程条(程号,机号,源宿,对端宿,世代,态) VALUES (?,?,?,?,1,?)",
-        (程号, 机号, 源宿, 对端宿, "预拷"),
-    )
-    con.execute("UPDATE 客机档 SET 态='迁中' WHERE 机号=?", (机号,))
-    流水号 = _next(con, "流", "预拷流水", "流水号")
-    con.execute(
-        "INSERT INTO 预拷流水(流水号,程号,轮次,页数,字节估) VALUES (?,?,?,?,?)",
-        (流水号, 程号, 1, 页, 页 * 4096),
-    )
-    con.commit()
-    con.close()
-    return {"ok": True, "程号": 程号, "流水号": 流水号}
 
 
 def 追赶一轮(程号: str | None = None) -> dict:
@@ -204,8 +231,9 @@ def 对端认领起卷(程号: str | None = None) -> dict:
     )
     帘号 = _next(con, "帘", "页差帘", "帘号")
     con.execute(
-        "INSERT INTO 页差帘(帘号,程号,源页账,对端页账,差数) VALUES (?,?,?,?,?)",
-        (帘号, 程号, 源页, 对端页, abs(源页 - 对端页)),
+        "INSERT INTO 页差帘(帘号,程号,源页账,对端页账,差数,机号,红估,估字节) "
+        "VALUES (?,?,?,?,?,?,0,?)",
+        (帘号, 程号, 源页, 对端页, abs(源页 - 对端页), 程["机号"], 源页 * 4096),
     )
     con.execute("UPDATE 迁程条 SET 态='成' WHERE 程号=?", (程号,))
     con.commit()

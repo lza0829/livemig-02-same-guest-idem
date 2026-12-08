@@ -1,0 +1,144 @@
+/* 同机幂等开迁契约面：迁程眉双活徽、幂迁证栏、未废灯、页差帘红估行。
+   沿用 styles.css 的纸/墨/路径绿/赭红令牌，不另起配色。 */
+
+.ops button.danger {
+  border-color: rgba(181, 74, 42, 0.55);
+  color: var(--bad);
+  background: rgba(181, 74, 42, 0.06);
+  font-weight: 700;
+}
+.ops button.danger:hover {
+  background: rgba(181, 74, 42, 0.14);
+}
+
+/* ---- 迁程眉双活徽条 ---- */
+.idem-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.double-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  white-space: normal;
+}
+.double-badge.ok {
+  color: var(--path);
+  border-color: rgba(31, 111, 91, 0.4);
+  background: rgba(31, 111, 91, 0.09);
+}
+.double-badge.ok::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(31, 111, 91, 0.16);
+  flex: none;
+}
+/* 只有巡检判定 双活/红估 时才允许亮红——无证但单活仍是 ok/idle，不准乱亮 */
+.double-badge.red {
+  color: #fff7f1;
+  border-color: var(--bad);
+  background: var(--bad);
+  box-shadow: 0 0 0 4px rgba(181, 74, 42, 0.16);
+  animation: idem-badge-pulse 1.1s ease-in-out infinite;
+}
+.double-badge.red::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffe3d6;
+  flex: none;
+}
+.double-badge.idle {
+  color: var(--muted);
+  background: rgba(255, 248, 239, 0.5);
+  border-style: dashed;
+  font-weight: 600;
+}
+@keyframes idem-badge-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(181, 74, 42, 0.14); }
+  50% { box-shadow: 0 0 0 7px rgba(181, 74, 42, 0.05); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .double-badge.red { animation: none; }
+}
+
+/* ---- 幂迁证站 ---- */
+.cert-note {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--path);
+  background: rgba(31, 111, 91, 0.07);
+  border-radius: 0 4px 4px 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.7;
+}
+.cert-note strong { color: var(--path); }
+.sheet-title {
+  margin: 20px 0 8px;
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  color: var(--stage);
+  letter-spacing: 0.02em;
+}
+.sheet-title:first-of-type { margin-top: 4px; }
+
+/* ---- 客机档未废灯：一机一行只一盏 ---- */
+.lamp {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  vertical-align: -1px;
+  margin-right: 2px;
+}
+.lamp.on {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(31, 111, 91, 0.18);
+}
+.lamp.off {
+  background: #b9ad9c;
+  box-shadow: inset 0 0 0 1px rgba(28, 36, 32, 0.25);
+}
+
+/* ---- 页差帘红估行 ---- */
+tr.red-row {
+  background: rgba(181, 74, 42, 0.1);
+}
+tr.red-row td {
+  border-bottom-color: rgba(181, 74, 42, 0.28);
+}
+tr.red-row td:nth-child(7) {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--bad);
+}
+.red-tag {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--bad);
+  color: #fff7f1;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+@media (max-width: 960px) {
+  .double-badge { font-size: 0.78rem; }
+  th, td { padding: 9px 10px; }
+}
